@@ -863,7 +863,7 @@ fn retryable_failure(error: &str) -> bool {
 
 /// How long a send keeps trying by default. It covers a broker restart or a
 /// move to another node. Scratch drills of the restore-on-start broker
-/// measured gaps of 60 to 81 s, most of it the off-site restore (TIN-5125).
+/// measured gaps of 60 to 91 s, most of it the off-site restore (TIN-5125).
 const SEND_RETRY_DEFAULT: Duration = Duration::from_secs(120);
 /// The largest `SWB_SEND_RETRY_SECONDS` a session may set.
 const SEND_RETRY_MAX_SECONDS: u64 = 300;
@@ -889,7 +889,7 @@ fn send_retry_window(lookup: Lookup) -> Duration {
 /// with a pause that doubles from 0.25 s to 5 s, until the retry window
 /// ends. Each try stays on the 1.5 s bounded client (SWB-R10). Any other
 /// refusal returns at once. TIN-5125: the broker restarts on another node
-/// with a gap of about 60 to 81 s, and a send must not fail or repeat
+/// with a gap of about 60 to 91 s, and a send must not fail or repeat
 /// across it.
 pub(crate) fn send_retrying(lookup: Lookup, me: &str, mut payload: Value) -> Result<Value, String> {
     if payload.get("msg_id").is_none_or(Value::is_null) {
