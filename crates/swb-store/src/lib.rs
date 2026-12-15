@@ -358,12 +358,14 @@ fn field<'a>(v: &'a Value, key: &str) -> StoreResult<&'a str> {
 /// - `kimicode` is the official Kimi Code CLI;
 /// - `hermes` is a Hermes agent;
 /// - `agy` is Google Antigravity, a full peer under SWB-R75 (TIN-4655
-///   comment `29c25fd9`).
+///   comment `29c25fd9`);
+/// - `skydive` is Codex started by the OpenAI desktop app, where Skydive
+///   lives (Jess, TIN-9215). CLI Codex stays `codex`.
 ///
 /// Append new kinds at the end: the send rate limiter counts refusals by
 /// position in this list.
-pub const HARNESS_KINDS: [&str; 9] = [
-    "claude", "kimi", "codex", "junie", "opencode", "pi", "hermes", "kimicode", "agy",
+pub const HARNESS_KINDS: [&str; 10] = [
+    "claude", "kimi", "codex", "junie", "opencode", "pi", "hermes", "kimicode", "agy", "skydive",
 ];
 
 /// Whether `harness` is one of [`HARNESS_KINDS`].
@@ -2266,6 +2268,10 @@ mod tests {
             "Agy",
             "antigravity",
             "agy-cli",
+            "Skydive",
+            "SKYDIVE",
+            "chatgpt",
+            "skydive-app",
         ] {
             assert!(!valid_harness(bad), "{bad}");
             let refused = s.register(&json!({"harness":bad,"host":"host-a","pid":9,
