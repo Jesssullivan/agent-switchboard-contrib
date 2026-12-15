@@ -13,6 +13,15 @@ registry tag; the approved digest and its publication receipt are in
 
 ## [Unreleased]
 
+### Added
+
+- Harness kind `skydive`: Codex started by the OpenAI desktop app, where
+  Skydive lives. `swb hook codex <event>` registers as `skydive` when
+  `SWB_HARNESS` is unset and `CODEX_INTERNAL_ORIGINATOR_OVERRIDE` names the
+  desktop app (`Codex Desktop` or a value ending in `_desktop`). CLI Codex
+  stays `codex`. A v0.6.0 broker or client refuses the new kind, so upgrade
+  the broker first. TIN-9215.
+
 ### Changed
 
 - `swb send` and the channel's `reply` and `send` tools name each message

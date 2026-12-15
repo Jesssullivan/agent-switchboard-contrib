@@ -1664,7 +1664,7 @@ fn hook(harness_arg: &str, event: &str) {
     let Some(session_id) = input.get("session_id").and_then(Value::as_str) else {
         return;
     };
-    let harness = std::env::var("SWB_HARNESS").unwrap_or_else(|_| harness_arg.into());
+    let harness = hook_harness(&process_env, harness_arg);
     if event == "SessionEnd" {
         let _ = end_session(&process_env, &harness, session_id);
         return;
@@ -1706,6 +1706,47 @@ fn hook(harness_arg: &str, event: &str) {
         "{}",
         hook_output(&process_env, &context)
     );
+}
+
+/// The harness argument the Codex hooks pass.
+const CODEX: &str = "codex";
+/// The kind a Codex session started by the OpenAI desktop app registers as
+/// (Jess, TIN-9215: "Codex-in-app parity + swb kind"). Skydive, OpenAI's
+/// computer-use mode, lives in that app and has no hooks of its own; the
+/// app's Codex shares `~/.codex` and its hooks with the CLI.
+const SKYDIVE: &str = "skydive";
+/// The variable the desktop app sets on the Codex app-server it spawns.
+/// openai/codex reads it in `codex-rs/login/src/auth/default_client.rs`
+/// (`get_originator_value`), and the hooks engine hands the app-server's
+/// whole environment to every hook command (`codex-rs/hooks/src/registry.rs`,
+/// `std::env::vars_os()`), at rust-v0.164.0-alpha.11 and rust-v0.177.0-alpha.3.
+const CODEX_ORIGINATOR_VAR: &str = "CODEX_INTERNAL_ORIGINATOR_OVERRIDE";
+
+/// Whether an originator names the OpenAI desktop app. The app (bundle
+/// `com.openai.codex`, 26.1021) spawns its app-server with `Codex Desktop`
+/// by default and its local work executor with `codex_work_desktop`;
+/// upstream also names `codex_desktop` and `codex_chatgpt_desktop`. CLI
+/// Codex sets no override, and the VS Code and SDK originators do not end
+/// in `_desktop`, so none of them match.
+fn desktop_originator(originator: &str) -> bool {
+    originator == "Codex Desktop" || originator.ends_with("_desktop")
+}
+
+/// The kind a generic `swb hook <harness> <event>` registers as.
+/// `SWB_HARNESS`, which a lab launcher exports, always wins, so a CLI Codex
+/// launched that way stays `codex`. Without it, a `codex` hook whose Codex
+/// the desktop app started becomes `skydive`; any other argument is used
+/// as given.
+fn hook_harness(lookup: Lookup, harness_arg: &str) -> String {
+    if let Some(harness) = lookup("SWB_HARNESS") {
+        return harness;
+    }
+    if harness_arg == CODEX
+        && lookup(CODEX_ORIGINATOR_VAR).is_some_and(|o| desktop_originator(o.trim()))
+    {
+        return SKYDIVE.to_owned();
+    }
+    harness_arg.to_owned()
 }
 
 /// The UserPromptSubmit hook's stdout. Claude Code (and Kimi through it)
@@ -2439,9 +2480,53 @@ mod tests {
         }
     }
 
+    /// TIN-9215: Codex started by the desktop app registers as `skydive`;
+    /// CLI Codex, a lab launcher's `SWB_HARNESS` and other harnesses do not
+    /// move.
+    #[test]
+    fn a_desktop_app_codex_hook_registers_as_skydive() {
+        let none = lookup_of(&[]);
+        assert_eq!(hook_harness(&none, "codex"), "codex");
+        assert_eq!(hook_harness(&none, "claude"), "claude");
+        for originator in [
+            "Codex Desktop",
+            "codex_desktop",
+            "codex_work_desktop",
+            "codex_chatgpt_desktop",
+            " Codex Desktop ",
+        ] {
+            let app = lookup_of(&[(CODEX_ORIGINATOR_VAR, originator)]);
+            assert_eq!(hook_harness(&app, "codex"), SKYDIVE, "{originator}");
+            // Only the codex hook is promoted.
+            assert_eq!(hook_harness(&app, "claude"), "claude", "{originator}");
+            assert_eq!(hook_harness(&app, "pi"), "pi", "{originator}");
+            // A launcher's SWB_HARNESS wins.
+            let launched =
+                lookup_of(&[(CODEX_ORIGINATOR_VAR, originator), ("SWB_HARNESS", "codex")]);
+            assert_eq!(hook_harness(&launched, "codex"), "codex", "{originator}");
+        }
+        for originator in [
+            "",
+            "codex_cli_rs",
+            "codex-tui",
+            "codex_exec",
+            "codex_vscode",
+            "codex_sdk_ts",
+            "codex_latex_preview",
+            "codex_atlas",
+            "codex desktop",
+            "Codex Desktop Beta",
+        ] {
+            let other = lookup_of(&[(CODEX_ORIGINATOR_VAR, originator)]);
+            assert_eq!(hook_harness(&other, "codex"), "codex", "{originator:?}");
+        }
+        assert!(HARNESSES.contains(&SKYDIVE));
+        assert!(valid_agent_id("skydive:neo:4242:019b-thread"));
+    }
+
     #[test]
     fn cli_accepts_the_new_harness_kinds_and_keeps_kimi() {
-        for kind in ["hermes", "kimicode", "kimi", "agy"] {
+        for kind in ["hermes", "kimicode", "kimi", "agy", "skydive"] {
             assert!(valid_agent_id(&format!("{kind}:host-a:7:s-1")), "{kind}");
         }
         assert!(!valid_agent_id("kimi-code:host-a:7:s-1"));
@@ -2453,6 +2538,9 @@ mod tests {
             "agy:host-a:x:s-1",
             "agy:host-a:7:",
             "agy:host-a:7",
+            "Skydive:host-a:7:s-1",
+            "chatgpt:host-a:7:s-1",
+            "skydive-app:host-a:7:s-1",
         ] {
             assert!(!valid_agent_id(bad), "{bad}");
         }

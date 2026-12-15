@@ -106,6 +106,8 @@ register them. `schemas/envelope-v3.schema.json` gained `hermes` and
 ADR-0001 marks it a draft. A validator pinned to the older copy rejects the
 new kinds. `agy` was added the same way under SWB-R75 (TIN-4655 comment
 `29c25fd9`); a v0.5.1 broker or client refuses it.
+`skydive` was added the same way for TIN-9215. A v0.6.0 broker or client
+refuses it.
 
 | Kind | Harness |
 | --- | --- |
@@ -118,6 +120,14 @@ new kinds. `agy` was added the same way under SWB-R75 (TIN-4655 comment
 | `hermes` | a Hermes agent |
 | `kimicode` | the Kimi Code CLI |
 | `agy` | Google Antigravity, a full peer (SWB-R75) |
+| `skydive` | Codex started by the OpenAI desktop app, where Skydive lives (TIN-9215) |
+
+`swb hook codex <event>` registers as `skydive` when `SWB_HARNESS` is unset
+and `CODEX_INTERNAL_ORIGINATOR_OVERRIDE` is `Codex Desktop` or ends in
+`_desktop`. The desktop app sets that variable on the Codex app-server it
+spawns, and Codex hands the app-server's environment to every hook. CLI
+Codex sets no such value, so it stays `codex`. A set `SWB_HARNESS` always
+wins.
 
 ## Settings
 
@@ -134,7 +144,7 @@ new kinds. `agy` was added the same way under SWB-R75 (TIN-4655 comment
 | `SWB_HOST` | `hook`, `whoami`, `doctor` | none | host part of the agent id |
 | `SWB_SESSION_PID` | `hook`, `whoami`, `doctor` | none | nonzero integer |
 | `SWB_PROC_START` | `hook`, `whoami`, `doctor`, `channel` | none | process start stamp; `channel` filters its own row on it. `/v1/end` checks the end token, not this (v0.3.0) |
-| `SWB_HARNESS` | `hook`, `whoami`, `doctor`, `channel` | hook: its argument | `claude`, `kimi`, `codex`, `junie`, `opencode`, `pi`, `hermes`, `kimicode` or `agy` (see [Harness kinds](#harness-kinds)). `channel --tools full` pushes only when it is `claude` |
+| `SWB_HARNESS` | `hook`, `whoami`, `doctor`, `channel` | hook: its argument | `claude`, `kimi`, `codex`, `junie`, `opencode`, `pi`, `hermes`, `kimicode`, `agy` or `skydive` (see [Harness kinds](#harness-kinds)). `codex` hook: `skydive` for a desktop-app Codex. `channel --tools full` pushes only when it is `claude` |
 | `SWB_HOOK_FORMAT` | `hook` | JSON | `text` prints the UserPromptSubmit notice as plain text for a harness that adds a hook's stdout to its context. Any other value keeps the Claude Code `hookSpecificOutput` JSON |
 | `SWB_STATE_DIR` | `hook`, `whoami --register`, `doctor --register`, every acting verb, `channel` | `$XDG_STATE_HOME/swb`, then `$HOME/.local/state/swb` | where end tokens are kept (`sessions/<agent_id>.token`, dir 0700, file 0600); files not rewritten for 7 days are pruned. A bound session's token is in `bindings/<harness>:<host>:<session_id>.token` (dir 0700, file 0600), rewritten on every register and never pruned by age |
 | `SWB_BIND` | `hook`, `whoami --register` | unset | `1` or `true` asks `register` to bind the session (v0.5.0, ADR-0003) |
