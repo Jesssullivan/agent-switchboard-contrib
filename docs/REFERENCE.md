@@ -36,8 +36,9 @@ did not register, but anyone who can register can re-register any agent id
 A session can opt in to sender binding
 ([ADR-0003](adr/0003-sender-binding.md), SWB-R66). `register` with
 `bind: true` binds `harness:host:session_id` (the agent id without its pid)
-and returns a `session_token` beside the end token. While the binding is
-live:
+and returns a `session_token` beside the end token. Only `POST /v1/register`
+binds: over MCP, a `register` with `bind: true` answers an `unauthorized`
+tool error and changes nothing (TIN-7723). While the binding is live:
 
 | Call | Rule |
 | --- | --- |

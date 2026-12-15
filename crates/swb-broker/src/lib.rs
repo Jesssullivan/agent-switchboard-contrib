@@ -126,6 +126,12 @@ fn operation_via(
     args: &Value,
     route: &'static str,
 ) -> Result<Value, StoreError> {
+    if route == "mcp"
+        && let Err(error) = refuse_mcp_bind(name, args)
+    {
+        println!("{}", bind_refusal_record(args, route));
+        return Err(error);
+    }
     let result = operation_inner(store, name, args);
     if let Err(error) = &result
         && let Some(line) = refusal_record(name, args, error, route)
@@ -133,6 +139,35 @@ fn operation_via(
         println!("{line}");
     }
     result
+}
+
+/// The message an MCP `register` with `bind: true` answers (TIN-7723).
+pub const MCP_BIND_REFUSED: &str =
+    "bind is refused over MCP; a session binds itself with POST /v1/register";
+
+/// Refuse `register` with `bind: true` on the MCP route (TIN-7723). An MCP
+/// caller, such as a model behind a tool gateway, can name any agent id, so
+/// a bind over MCP could lock the real session out of its own id until the
+/// binding lapses. A session binds itself over REST, which is the only path
+/// the `swb` client uses. A register over MCP without `bind` is unchanged:
+/// it still needs the current session token while the key is bound, and it
+/// keeps and rotates that binding. The refusal runs before the store, so it
+/// changes nothing and mints no token.
+fn refuse_mcp_bind(name: &str, args: &Value) -> Result<(), StoreError> {
+    if name == "register" && args.get("bind") == Some(&Value::Bool(true)) {
+        return Err(StoreError::new(ErrorKind::Unauthorized, MCP_BIND_REFUSED));
+    }
+    Ok(())
+}
+
+/// The `bind_refused` line for a register that [`refuse_mcp_bind`] refused
+/// (SWB-R78). It names the harness kind and the route, never an agent id.
+fn bind_refusal_record(args: &Value, route: &'static str) -> Value {
+    let harness = args
+        .get("harness")
+        .and_then(Value::as_str)
+        .filter(|kind| HARNESS_KINDS.contains(kind));
+    json!({"ts": now_secs(), "op": "bind_refused", "harness": harness, "route": route})
 }
 
 /// The `send_refused` line for a send the rate limit refused, and `None`
@@ -453,13 +488,13 @@ const SUBJECT_DESC: &str = "What is claimed: a ticket (TIN-4655), a path (lab:ni
 fn tools() -> Vec<Tool> {
     let agent_id = agent_id_desc();
     [
-        ("register", "Register (or re-register) a self-asserted agent session. Returns agent_id, lease_seconds, end_token and bound. Every register mints a new end_token and invalidates earlier ones, except the grace register below. With bind true it also binds the session's harness, host and session id and returns a session_token, which send, inbox, ack, claim, release, handoff and end then need; while that binding is live, registering the same session again (any pid) needs the current session_token and rotates both tokens. For 60 seconds after a rotation the session_token it replaced still works: a register from the same agent id that presents it returns the current session_token and end_token and mints nothing, so after a timeout, retry once with the token you hold. A token that a grace register returned gets this grace once more when it is next replaced, and a token returned in that second grace gets none, so after two lost replies in a row the third locks the session out until its binding lapses. Over MCP both tokens are part of this result and so enter the caller's context; an adapter should keep them and strip them before the model sees them. Never repeat them.", json!({"type":"object","required":["harness","host","pid","session_id","proc_start"],"properties":{
+        ("register", "Register (or re-register) a self-asserted agent session. Returns agent_id, lease_seconds, end_token and bound. Every register mints a new end_token and invalidates earlier ones, except the grace register below. Over MCP, bind true is refused with unauthorized and changes nothing (TIN-7723). Over POST /v1/register, bind true also binds the session's harness, host and session id and returns a session_token, which send, inbox, ack, claim, release, handoff and end then need; while that binding is live, registering the same session again (any pid) needs the current session_token and rotates both tokens. For 60 seconds after a rotation the session_token it replaced still works: a register from the same agent id that presents it returns the current session_token and end_token and mints nothing, so after a timeout, retry once with the token you hold. A token that a grace register returned gets this grace once more when it is next replaced, and a token returned in that second grace gets none, so after two lost replies in a row the third locks the session out until its binding lapses. Over MCP both tokens are part of this result and so enter the caller's context; an adapter should keep them and strip them before the model sees them. Never repeat them.", json!({"type":"object","required":["harness","host","pid","session_id","proc_start"],"properties":{
             "harness":{"type":"string","enum":HARNESS_KINDS,"description":"The harness kind"},
             "host":{"type":"string","pattern":"^[A-Za-z0-9._-]+$","description":"Short host name"},
             "pid":{"type":"integer","minimum":1,"description":"The harness launcher's process id"},
             "session_id":{"type":"string","pattern":"^[A-Za-z0-9._-]+$","description":"The harness's own session id"},
             "proc_start":{"type":"string","minLength":1,"maxLength":256,"description":"Opaque process start stamp. peers never returns it; a caller may filter peers on its own."},
-            "bind":{"type":"boolean","description":"Bind this harness, host and session id to the caller (ADR-0003, default false). A binding lasts until end or 6 h without a call"},
+            "bind":{"type":"boolean","description":"Refused over MCP when true (TIN-7723): a session binds itself with POST /v1/register. Over REST it binds this harness, host and session id to the caller (ADR-0003, default false), until end or 6 h without a call"},
             "session_token":{"type":"string","pattern":"^[0-9a-f]{64}$","description":"The current session_token, required to register a session whose binding is live; for 60 seconds after a rotation that gave it a grace, the one it replaced returns the current tokens"}}})),
         ("end", "End this session. Needs the end_token its latest register returned, or for a bound session, while the session_token replaced with it is in its grace, the one it replaced; any other token answers state unknown and ends nothing.", json!({"type":"object","required":["me","end_token"],"properties":{
             "me":{"type":"string","description":agent_id},
@@ -2636,6 +2671,21 @@ mod tests {
     }
 
     #[test]
+    fn bind_refused_line_names_harness_and_route_and_no_id() {
+        let args = json!({"harness":"claude","host":"neo","pid":41,"session_id":"s-1","proc_start":"p-41","bind":true});
+        let line = bind_refusal_record(&args, "mcp");
+        assert_eq!(line["op"], "bind_refused");
+        assert_eq!(line["harness"], "claude");
+        assert_eq!(line["route"], "mcp");
+        let text = line.to_string();
+        for leak in ["neo", "s-1", "p-41", "pid", "session_id"] {
+            assert!(!text.contains(leak), "{text}");
+        }
+        let odd = bind_refusal_record(&json!({"harness":"not-a-kind"}), "mcp");
+        assert_eq!(odd["harness"], Value::Null);
+    }
+
+    #[test]
     fn claim_audit_lines_carry_no_note() {
         let store = Store::memory().unwrap();
         store
@@ -2815,6 +2865,80 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    /// TIN-7723: an MCP caller cannot bind any session's id, its own
+    /// included, so it cannot lock a real session out of its id. A REST bind
+    /// from the owning session still works (SWB-R66, the SWB-R66 acceptance
+    /// path), and an MCP register without bind still follows the binding.
+    #[tokio::test]
+    async fn an_mcp_register_with_bind_is_refused_and_a_rest_bind_still_works() {
+        let store = Arc::new(Store::memory().unwrap());
+        let app = router(Arc::clone(&store), vec!["localhost".into()]);
+        let session = mcp_session(&app).await;
+        let peer = "claude:honey:1:a";
+        // The victim registers unbound over REST, as every hook does today.
+        let victim =
+            r#"{"harness":"claude","host":"neo","pid":41,"session_id":"s-1","proc_start":"p-41"}"#;
+        let victim_id = "claude:neo:41:s-1";
+        let (status, _) = status_and_json(call(&app, "POST", "/v1/register", victim).await).await;
+        assert_eq!(status, StatusCode::OK);
+        // An MCP caller tries to bind the victim's id first, and an id that
+        // has no registration yet. Both are refused and change nothing.
+        let mut steal: Value = serde_json::from_str(victim).unwrap();
+        steal["bind"] = json!(true);
+        let fresh = json!({"harness":"codex","host":"sting","pid":7,"session_id":"t-7","proc_start":"p-7","bind":true});
+        for (id, args) in [(3, steal.clone()), (4, fresh)] {
+            let refused = mcp_result(&app, &session, id, "register", args).await;
+            assert_eq!(refused["isError"], true, "{refused}");
+            let text = refused.to_string();
+            assert!(text.contains("unauthorized"), "{text}");
+            assert!(text.contains("bind is refused over MCP"), "{text}");
+            assert!(!text.contains("session_token"), "{text}");
+        }
+        let listed = json_of(call(&app, "GET", "/v1/peers", "").await).await;
+        let rows = listed["peers"].as_array().unwrap();
+        assert_eq!(rows.len(), 1, "{listed}");
+        assert_eq!(rows[0]["agent_id"], victim_id);
+        assert_eq!(rows[0]["bound"], false);
+        // The victim still sends as itself with no token.
+        let body = json!({"from":victim_id,"to":peer,"ticket":"none","body":"still mine"});
+        let (status, sent) =
+            status_and_json(call(&app, "POST", "/v1/send", &body.to_string()).await).await;
+        assert_eq!(status, StatusCode::OK, "{sent}");
+        // A REST bind from the owning session still works.
+        let (status, registered) =
+            status_and_json(call(&app, "POST", "/v1/register", BOUND_REGISTER).await).await;
+        assert_eq!(status, StatusCode::OK, "{registered}");
+        assert_eq!(registered["bound"], true);
+        let token = registered["session_token"].as_str().unwrap().to_owned();
+        // Over MCP, bind true is refused even with the current token, and
+        // the binding and its token stay as they were.
+        let mut with_token: Value = serde_json::from_str(BOUND_REGISTER).unwrap();
+        with_token["session_token"] = json!(token);
+        let refused = mcp_result(&app, &session, 5, "register", with_token.clone()).await;
+        assert_eq!(refused["isError"], true, "{refused}");
+        let send =
+            json!({"from":BOUND_ID,"to":peer,"ticket":"none","body":"bound","session_token":token});
+        let (status, sent) =
+            status_and_json(call(&app, "POST", "/v1/send", &send.to_string()).await).await;
+        assert_eq!(status, StatusCode::OK, "{sent}");
+        // An MCP register without bind still needs the token, and with it
+        // keeps the binding and rotates the token, as in v0.5.0.
+        let mut plain = with_token;
+        plain.as_object_mut().unwrap().remove("bind");
+        plain.as_object_mut().unwrap().remove("session_token");
+        let tokenless = mcp_result(&app, &session, 6, "register", plain.clone()).await;
+        assert_eq!(tokenless["isError"], true, "{tokenless}");
+        assert!(
+            tokenless.to_string().contains("unauthorized"),
+            "{tokenless}"
+        );
+        plain["session_token"] = json!(token);
+        let rotated = mcp_result(&app, &session, 7, "register", plain).await;
+        assert_ne!(rotated["isError"], true, "{rotated}");
+        assert_eq!(rotated["structuredContent"]["bound"], true, "{rotated}");
+        assert_ne!(rotated["structuredContent"]["session_token"], json!(token));
     }
 
     #[tokio::test]

@@ -86,6 +86,12 @@ binding is live:
   `register_grace` with the grace that answered it, not `register`, so an
   operator can see a fetch of the current token.
 - `peers` rows say `bound`.
+- Only `POST /v1/register` binds (TIN-7723). Over MCP, a `register` with
+  `bind: true` answers an `unauthorized` tool error, mints no token and
+  changes nothing, so an MCP caller cannot bind a live session's id first
+  and lock it out of its own id. This holds for the caller's own id too.
+  A REST caller on the network can still bind an id nobody has bound,
+  as before: the tailnet ACL is the boundary for that.
 
 A binding lapses when its session ends or after 6 hours without a call;
 the key then registers like an unbound one. A lapse is permanent: a later
