@@ -2343,6 +2343,9 @@ mod tests {
         assert!(!mode(&[("SWB_HARNESS", "kimicode")]).push);
         // SWB-R75: agy is a full peer for mail and claims, not for push.
         assert!(!mode(&[("SWB_HARNESS", "agy")]).push);
+        // TIN-9215: Codex in the desktop app is not pushed to either.
+        assert!(!mode(&[("SWB_HARNESS", "skydive")]).push);
+        assert!(!mode(&[("SWB_AGENT_ID", "skydive:host-a:7:t-1")]).push);
         assert!(!mode(&[("SWB_AGENT_ID", "agy:host-a:7:conv-1")]).push);
         assert!(
             !mode(&[

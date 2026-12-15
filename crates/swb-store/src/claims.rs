@@ -1393,6 +1393,38 @@ mod tests {
         assert_eq!(refused.to_string(), "invalid to");
     }
 
+    /// TIN-9215: a Codex session the desktop app started registers as
+    /// `skydive`. It is listed, receives and sends mail and takes a handoff
+    /// from a CLI Codex session, like any other peer.
+    #[test]
+    fn a_skydive_session_is_a_peer() {
+        const SKY: &str = "skydive:neo:4242:019b-thread";
+        let (s, _) = clocked();
+        reg(&s, SKY);
+        let peers = s.peers(&PeersQuery::default()).unwrap();
+        let row = peers["peers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["agent_id"] == SKY)
+            .expect("skydive listed in peers")
+            .clone();
+        assert_eq!(row["harness"], "skydive");
+        s.send(&json!({"from":C,"to":SKY,"ticket":"TIN-9215","body":"ping"}))
+            .unwrap();
+        assert_eq!(s.inbox(SKY, 10).unwrap()["messages"][0]["from"], C);
+        s.send(&json!({"from":SKY,"to":C,"ticket":"TIN-9215","body":"pong"}))
+            .unwrap();
+        let held = claim(&s, C, "TIN-9215", true);
+        let offer = s
+            .handoff(&json!({"me":C,"claim_id":held["claim_id"],"to":SKY}))
+            .unwrap();
+        let hid = offer["handoff_id"].as_str().unwrap();
+        s.claim(&json!({"me":SKY,"handoff_id":hid,"exclusive":true}))
+            .unwrap();
+        assert_eq!(listed(&s, "TIN-9215")[0]["holder"], SKY);
+    }
+
     #[test]
     fn a_refused_acceptance_leaves_the_source_claim_in_place() {
         let (s, _) = clocked();

@@ -13,6 +13,37 @@ registry tag; the approved digest and its publication receipt are in
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- **Upgrade the broker before any client that carries `skydive`.** The
+  envelope stays v3 and its shape is unchanged. The draft
+  `schemas/envelope-v3.schema.json` `agent_id` pattern gains `skydive`, so a
+  validator pinned to the older copy rejects it.
+- **The store schema does not change.** `sessions.harness` is `TEXT NOT
+  NULL` with no CHECK, so existing rows and registrations stay valid and no
+  migration runs. The rate limiter's per-kind refusal counters live in
+  memory, and the new kind is appended, so every existing kind keeps its
+  position.
+- **v0.6.0 clients keep working against this broker** for every kind they
+  know: register, hooks, inbox, send, claims and the channel are unchanged.
+  The broker's `register` enum only gains a value. A v0.6.0 client refuses a
+  `skydive` agent id wherever it validates one: as a `send` or `reply`
+  recipient, a `--cursor` and a `--holder`. A v0.6.0 client never registers
+  as `skydive`.
+- **A client with this change against a v0.6.0 broker** gets `invalid
+  harness` for a `skydive` register. Only `swb hook codex` under a
+  desktop-app Codex asks for it, and the hook still prints nothing and
+  exits 0.
+
+### Added
+
+- Harness kind `skydive`: Codex started by the OpenAI desktop app, where
+  Skydive lives. `swb hook codex <event>` registers as `skydive` when
+  `SWB_HARNESS` is unset and `CODEX_INTERNAL_ORIGINATOR_OVERRIDE` names the
+  desktop app (`Codex Desktop` or a value ending in `_desktop`). CLI Codex
+  stays `codex`. A v0.6.0 broker or client refuses the new kind, so upgrade
+  the broker first. TIN-9215.
+
 ### Changed
 
 - `swb send` and the channel's `reply` and `send` tools name each message
