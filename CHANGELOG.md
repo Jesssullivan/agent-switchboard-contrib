@@ -25,6 +25,12 @@ registry tag; the approved digest and its publication receipt are in
   the current session token, and it keeps and rotates the binding. No
   commissioned client binds over MCP, so none changes. TIN-7723,
   TIN-9215.
+  - Compatibility: the envelope, the DB schema, the REST routes and the
+    `swb` client are unchanged. Every v0.6.0 client keeps working against
+    a broker with this change, because the `swb` hooks, CLI and channel
+    bind only over REST. The one call that changes is an MCP `register`
+    with `bind: true`, which a v0.6.0 broker accepted and this broker
+    refuses.
 
 ### Changed
 
