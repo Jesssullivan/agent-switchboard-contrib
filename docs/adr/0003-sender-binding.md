@@ -30,6 +30,7 @@ new agent id.
 | SWB-R66 | This ADR is accepted and ships as v0.5.0. Binding stays opt-in. Acceptance includes the spoof test: a send with `from` set to a bound id and no token fails. It amends SWB-R05 and SWB-R14 as described here, and `authority` stays `peer`. |
 | SWB-R67 | A bound client keeps its token in a 0600 file and rotates it on every re-register. *Amended 2026-11-02* (Jess, "Short grace for old token", TIN-7577 comment `41c4704d`, review F4 of #57): after a rotation, the previous token stays valid for a short grace of about 60 seconds, so a reply lost to a timeout cannot lock the session out until the 6 hour lapse. Two tokens are valid during that window. *Refined 2026-11-02* (Jess, "Client retries once", "Same 60s grace" and "Grace returns current token", TIN-7577 comments `3955641b` and `ff9be66f`, review G1 to G6 of #57): a register that presents the previous token inside the grace returns the current session and end tokens and mints nothing, so no chain of graces can form; a token the grace returned gets no grace of its own; the end token has the same grace; the client retries a bound register once after a deadline. *Amended 2026-11-02* (Jess, "Allow one more grace", TIN-7577 comment `2f1439dc`, review H1 of #57): a token the grace returned gets one more grace of its own, and the chain stops after that, so two lost replies in a row recover and a third does not. A leaked token can fetch the current one in at most 2 graces, so it cannot live on indefinitely through the grace; a fetched token still lives until the client next registers. |
 | SWB-R68 | `swb peers` shows whether an id is bound. |
+| SWB-R78 | *Ruled 2026-12-15* (Jess, TIN-4655 comment `a7c334f6`, carrying #71 and TIN-7723): over MCP, `register` with `bind: true` is refused with `unauthorized` and writes nothing, for every id including the caller's own. Binding stays on `POST /v1/register` only. An MCP `register` without `bind` keeps Decision 1, token rotation included. There is no broker flag. It ships in v0.7.0, and v0.6.0 clients stay compatible. Answer, verbatim: "Yes, rule it as written (Recommended)". Asked whether MCP `register` results should stop returning `session_token` and `end_token`, Jess answered, verbatim: "do not strip ANYTHING." So MCP register results keep returning both tokens. |
 
 The ruling left the bucket size and refill rate to the implementing PR. The
 defaults below are that choice.
@@ -169,8 +170,8 @@ defaults below are that choice.
   bound sender's bucket is spent only after the token check.
 - The send limit does not stop a flood that rotates unbound ids; the
   tailnet ACL is the boundary for that (Decision 3).
-- *Amended 2026-12-15 (TIN-7723, under Jess's "Auth first, then skydive",
-  TIN-9215):* only `POST /v1/register` binds. Over MCP, `register` with
+- *Amended 2026-12-15 (SWB-R78, TIN-4655 comment `a7c334f6`, TIN-7723):*
+  only `POST /v1/register` binds. Over MCP, `register` with
   `bind: true` is refused with `unauthorized` and changes nothing, so an
   MCP caller cannot bind a live session's id first and hold it for up to 6
   hours. An MCP `register` without `bind` still follows Decision 1. The

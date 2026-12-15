@@ -126,8 +126,11 @@ fn operation_via(
     args: &Value,
     route: &'static str,
 ) -> Result<Value, StoreError> {
-    if route == "mcp" {
-        refuse_mcp_bind(name, args)?;
+    if route == "mcp"
+        && let Err(error) = refuse_mcp_bind(name, args)
+    {
+        println!("{}", bind_refusal_record(args, route));
+        return Err(error);
     }
     let result = operation_inner(store, name, args);
     if let Err(error) = &result
@@ -155,6 +158,16 @@ fn refuse_mcp_bind(name: &str, args: &Value) -> Result<(), StoreError> {
         return Err(StoreError::new(ErrorKind::Unauthorized, MCP_BIND_REFUSED));
     }
     Ok(())
+}
+
+/// The `bind_refused` line for a register that [`refuse_mcp_bind`] refused
+/// (SWB-R78). It names the harness kind and the route, never an agent id.
+fn bind_refusal_record(args: &Value, route: &'static str) -> Value {
+    let harness = args
+        .get("harness")
+        .and_then(Value::as_str)
+        .filter(|kind| HARNESS_KINDS.contains(kind));
+    json!({"ts": now_secs(), "op": "bind_refused", "harness": harness, "route": route})
 }
 
 /// The `send_refused` line for a send the rate limit refused, and `None`
@@ -2655,6 +2668,21 @@ mod tests {
             .map(|c| c["holder"].as_str().unwrap())
             .collect();
         assert_eq!(holders, ["pi:sting:2:b"]);
+    }
+
+    #[test]
+    fn bind_refused_line_names_harness_and_route_and_no_id() {
+        let args = json!({"harness":"claude","host":"neo","pid":41,"session_id":"s-1","proc_start":"p-41","bind":true});
+        let line = bind_refusal_record(&args, "mcp");
+        assert_eq!(line["op"], "bind_refused");
+        assert_eq!(line["harness"], "claude");
+        assert_eq!(line["route"], "mcp");
+        let text = line.to_string();
+        for leak in ["neo", "s-1", "p-41", "pid", "session_id"] {
+            assert!(!text.contains(leak), "{text}");
+        }
+        let odd = bind_refusal_record(&json!({"harness":"not-a-kind"}), "mcp");
+        assert_eq!(odd["harness"], Value::Null);
     }
 
     #[test]
