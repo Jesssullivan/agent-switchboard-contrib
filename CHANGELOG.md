@@ -13,6 +13,19 @@ registry tag; the approved digest and its publication receipt are in
 
 ## [Unreleased]
 
+### Security
+
+- Over MCP, `register` with `bind: true` is refused with an
+  `unauthorized` tool error and changes nothing. A session binds itself
+  with `POST /v1/register`, the only route the `swb` client uses. An MCP
+  caller, such as a model behind a tool gateway, can name any agent id, so
+  it could otherwise bind a live session's id first and lock that session
+  out of its own id until the binding lapses, up to 6 hours. An MCP
+  `register` without `bind` is unchanged: while the key is bound it needs
+  the current session token, and it keeps and rotates the binding. No
+  commissioned client binds over MCP, so none changes. TIN-7723,
+  TIN-9215.
+
 ### Changed
 
 - `swb send` and the channel's `reply` and `send` tools name each message

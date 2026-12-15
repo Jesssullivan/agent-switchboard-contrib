@@ -169,6 +169,14 @@ defaults below are that choice.
   bound sender's bucket is spent only after the token check.
 - The send limit does not stop a flood that rotates unbound ids; the
   tailnet ACL is the boundary for that (Decision 3).
+- *Amended 2026-12-15 (TIN-7723, under Jess's "Auth first, then skydive",
+  TIN-9215):* only `POST /v1/register` binds. Over MCP, `register` with
+  `bind: true` is refused with `unauthorized` and changes nothing, so an
+  MCP caller cannot bind a live session's id first and hold it for up to 6
+  hours. An MCP `register` without `bind` still follows Decision 1. The
+  test is
+  `an_mcp_register_with_bind_is_refused_and_a_rest_bind_still_works` in
+  `crates/swb-broker/src/lib.rs`.
 - Lab's mux agents group stays read-only (peers, claims and thread) until
   its callers bind, because a mux caller can pass any `from` or `me`.
 - The spoof test is
