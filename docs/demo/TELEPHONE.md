@@ -192,8 +192,8 @@ Show only what exists. Label the rest "designed".
 
 Before the recording, in this order:
 
-- [ ] `swb version` prints `0.5.1` on neo and sting, and the broker runs
-      the v0.5.1 image from `docs/releases/approved-broker.json`.
+- [ ] `swb version` prints `0.7.0` on neo and sting, and the broker runs
+      the v0.7.0 image from `docs/releases/approved-broker.json`.
 - [ ] `just demo-check` passes on a build host for the same source.
 - [ ] All four sessions are registered: `swb peers` shows the four cast
       rows as `live` (other live sessions may be listed too; `--host`

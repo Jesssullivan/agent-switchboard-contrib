@@ -15,12 +15,15 @@ registry tag; the approved digest and its publication receipt are in
 
 ## [0.7.0] - 2026-12-15
 
+Release record SWB-R79, ruled in TIN-4655 comment `2dab01e9`. The source
+is `593b7b65`, the #72 merge. The image is
+`sha256:3b41d246dd4673730eb235d3c5e8803bb39a9cbeae205c72ad026811387043fd`,
+published by the release workflow under the signed `v0.7.0` tag.
+
 Tracking issue TIN-9215. The `skydive` kind follows Jess's TIN-9215
 answer "Upstream the skydive kind for v0.7.0" (interview, 2026-12-15). The
 MCP bind refusal is SWB-R78 (TIN-4655 comment `a7c334f6`), which ships in
-v0.7.0. The workspace version is 0.7.0. As for v0.6.0, the release record,
-its source and the approved image digest follow two clean builds of the
-merge that carries this version.
+v0.7.0. The workspace version is 0.7.0, set by #72.
 
 ### Upgrade notes
 
@@ -37,13 +40,16 @@ merge that carries this version.
   they know: register, hooks, inbox, send, claims and the channel are
   unchanged. The broker's `register` enum only gains a value. A v0.6.0
   client refuses a `skydive` agent id wherever it validates one: as a
-  `send` or `reply` recipient, a `--cursor` and a `--holder`. A v0.6.0
-  client never registers as `skydive`.
+  `send` or `reply` recipient, a `--cursor`, a `--holder` and a
+  `handoff` receiver, in `swb handoff` and in the channel's `handoff`
+  tool. A v0.6.0 client never registers as `skydive`.
 - **A v0.6.0 `swb channel` skips `skydive` rows without an error.** Its
   own-row lookup drops a peer row whose `agent_id` is `skydive`, and stops
   paging early when `next_cursor` names a `skydive` id, so rows on later
-  pages are not read. Upgrade channel clients to v0.7.0
-  once `skydive` sessions register.
+  pages are not read. `/v1/peers` sorts by `agent_id`, and a `skydive` id
+  sorts after every v0.6.0 kind, so a v0.6.0 channel reaches its own row
+  before any `skydive` row and never misses it. Upgrade channel clients to
+  v0.7.0 once `skydive` sessions register.
 - **An MCP `register` with `bind: true` is refused** under SWB-R78. No
   fleet client binds over MCP: the `swb` hooks, CLI and channel bind only
   over `POST /v1/register`.
@@ -675,7 +681,8 @@ published 2026-10-05.
   SQLite store with retention and TTL; harness hooks (`swb hook`); CLI verbs
   `whoami`, `inbox`, `send`, `ack`, `peers` and `doctor`.
 
-[Unreleased]: https://github.com/xoxd-ai/agent-switchboard/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/xoxd-ai/agent-switchboard/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/xoxd-ai/agent-switchboard/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/xoxd-ai/agent-switchboard/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/xoxd-ai/agent-switchboard/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/xoxd-ai/agent-switchboard/compare/v0.4.0...v0.5.0
