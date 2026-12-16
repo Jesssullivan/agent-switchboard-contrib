@@ -13,6 +13,15 @@ registry tag; the approved digest and its publication receipt are in
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-15
+
+Tracking issue TIN-9215. The `skydive` kind follows Jess's TIN-9215
+answer "Upstream the skydive kind for v0.7.0" (interview, 2026-12-15). The
+MCP bind refusal is SWB-R78 (TIN-4655 comment `a7c334f6`), which ships in
+v0.7.0. The workspace version is 0.7.0. As for v0.6.0, the release record,
+its source and the approved image digest follow two clean builds of the
+merge that carries this version.
+
 ### Upgrade notes
 
 - **Upgrade the broker before any client that carries `skydive`.** The
@@ -24,13 +33,21 @@ registry tag; the approved digest and its publication receipt are in
   migration runs. The rate limiter's per-kind refusal counters live in
   memory, and the new kind is appended, so every existing kind keeps its
   position.
-- **v0.6.0 clients keep working against this broker** for every kind they
-  know: register, hooks, inbox, send, claims and the channel are unchanged.
-  The broker's `register` enum only gains a value. A v0.6.0 client refuses a
-  `skydive` agent id wherever it validates one: as a `send` or `reply`
-  recipient, a `--cursor` and a `--holder`. A v0.6.0 client never registers
-  as `skydive`.
-- **A client with this change against a v0.6.0 broker** gets `invalid
+- **v0.6.0 clients keep working against a v0.7.0 broker** for every kind
+  they know: register, hooks, inbox, send, claims and the channel are
+  unchanged. The broker's `register` enum only gains a value. A v0.6.0
+  client refuses a `skydive` agent id wherever it validates one: as a
+  `send` or `reply` recipient, a `--cursor` and a `--holder`. A v0.6.0
+  client never registers as `skydive`.
+- **A v0.6.0 `swb channel` skips `skydive` rows without an error.** Its
+  own-row lookup drops a peer row whose `agent_id` is `skydive`, and stops
+  paging early when `next_cursor` names a `skydive` id, so rows on later
+  pages are not read. Upgrade channel clients to v0.7.0
+  once `skydive` sessions register.
+- **An MCP `register` with `bind: true` is refused** under SWB-R78. No
+  fleet client binds over MCP: the `swb` hooks, CLI and channel bind only
+  over `POST /v1/register`.
+- **A v0.7.0 client against a v0.6.0 broker** gets `invalid
   harness` for a `skydive` register. Only `swb hook codex` under a
   desktop-app Codex asks for it, and the hook still prints nothing and
   exits 0.
