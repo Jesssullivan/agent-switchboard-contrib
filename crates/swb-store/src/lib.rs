@@ -4552,6 +4552,46 @@ mod tests {
         assert_eq!(state(&s, b), "expired");
     }
 
+    /// TIN-9228, bound case: a session bound to its delivery key polls with
+    /// its token and changes no row inside the lease step. Its poll expires
+    /// mail addressed to an earlier pid of the same key, the mail it reads.
+    #[test]
+    fn a_bound_poll_writes_nothing_and_expires_its_key_mailbox() {
+        let (s, clock) = clocked();
+        let first = bind(&s, "hermes", "sting", 100, "svc", None).unwrap();
+        let old = first["agent_id"].as_str().unwrap().to_owned();
+        let second = bind(&s, "hermes", "sting", 200, "svc", Some(&token_of(&first))).unwrap();
+        let me = second["agent_id"].as_str().unwrap().to_owned();
+        let token = token_of(&second);
+        s.send(
+            &json!({"from":"claude:honey:1:a","to":old,"ticket":"none","body":"hi","ttl_hours":1}),
+        )
+        .unwrap();
+        clock.advance(3601);
+        s.inbox_as(&me, 10, Some(&token)).unwrap();
+        let state: String =
+            s.0.lock()
+                .unwrap()
+                .query_row(
+                    "SELECT state FROM messages WHERE recipient=?1",
+                    [&old],
+                    |r| r.get(0),
+                )
+                .unwrap();
+        assert_eq!(state, "expired");
+        let before = changes(&s);
+        for _ in 0..(POLL_TOUCH_SECONDS - 1) {
+            clock.advance(1);
+            assert!(
+                s.inbox_as(&me, 10, Some(&token)).unwrap()["messages"]
+                    .as_array()
+                    .unwrap()
+                    .is_empty()
+            );
+        }
+        assert_eq!(changes(&s), before, "a bound empty poll wrote to the store");
+    }
+
     /// TIN-9228 load test: many sessions poll their empty inboxes in a tight
     /// loop on a file-backed store while one session sends 8 KiB replies.
     /// Every send must finish inside the client's 1.5 s deadline. Before the

@@ -166,6 +166,20 @@ fn socket_error(e: std::io::Error) -> String {
     }
 }
 
+/// The time left before `deadline`, or [`DEADLINE`] when none is left.
+/// `connect_timeout` and the socket timeouts refuse a zero duration with
+/// "cannot set a 0 duration timeout", which no retry rule names, so a
+/// request whose address lookup used up the deadline must report the
+/// deadline instead (TIN-9228).
+fn time_left(deadline: Instant) -> Result<Duration, String> {
+    let left = deadline.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        Err(DEADLINE.into())
+    } else {
+        Ok(left)
+    }
+}
+
 /// One bounded HTTP/1.1 exchange; returns the status and the raw body.
 fn blocking_raw(
     host: &str,
@@ -181,11 +195,10 @@ fn blocking_raw(
         .next()
         .ok_or("broker has no address")?;
     let mut socket =
-        TcpStream::connect_timeout(&address, deadline.saturating_duration_since(Instant::now()))
-            .map_err(socket_error)?;
+        TcpStream::connect_timeout(&address, time_left(deadline)?).map_err(socket_error)?;
     let body = data.map_or_else(String::new, Value::to_string);
     socket
-        .set_write_timeout(Some(deadline.saturating_duration_since(Instant::now())))
+        .set_write_timeout(Some(time_left(deadline)?))
         .map_err(|e| e.to_string())?;
     write!(socket, "{method} {path} HTTP/1.1\r\nHost: {host}:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).map_err(socket_error)?;
     let mut bytes = Vec::new();
@@ -4096,6 +4109,17 @@ mod tests {
             socket_error(Error::new(ErrorKind::InvalidInput, "bad")),
             "bad"
         );
+    }
+
+    /// TIN-9228: a deadline used up before the connect or the write is the
+    /// deadline, not the socket's refusal of a zero timeout.
+    #[test]
+    fn no_time_left_is_the_deadline() {
+        let gone = Instant::now() - Duration::from_millis(1);
+        let error = time_left(gone).unwrap_err();
+        assert_eq!(error, DEADLINE);
+        assert!(retryable_failure(&error));
+        assert!(time_left(Instant::now() + Duration::from_secs(1)).is_ok());
     }
 
     /// TIN-9228: an 8 KiB send whose answer misses the 1.5 s deadline is
